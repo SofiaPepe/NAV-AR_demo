@@ -18,10 +18,6 @@ AR keeps the real room visible, so people walk naturally and safely, while the s
 
 ## The three tasks
 
-![Overview of the three AR tasks and their trial workflow](docs/images/task_overview.png)
-
-*Overview of the three tasks, stage by stage (from my PhD thesis). Violet: the presented or learned sequence; orange: the participant's response. Insets show the headset view. The diagrams explain the tasks and are not individual movement records.*
-
 ### Alternating-Color Path-Planning Task (ACPP)
 Planning without a memory load. Each trial shows 6–12 coloured squares: two green, plus red and blue ones. The participant starts from one green square, goes to a red one, then alternates red and blue, visits every coloured square once and ends on the other green square, taking the shortest route they can. Ten fixed configurations, presented in randomised order.
 
