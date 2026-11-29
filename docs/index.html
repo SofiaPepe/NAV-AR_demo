@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>AR walking navigation tasks: web demo</title>
+<style>
+  :root {
+    --ink: #17324d; --teal: #2a7f7a; --bg: #0f1418; --panel: rgba(255,255,255,0.97);
+    --green: #3fb55a; --red: #e0584f; --blue: #4a72e0; --violet: #8e63e6; --orange: #f39a2b; --grey: #8d9296;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1f2933; overflow: hidden; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; background: #cfd6d3; touch-action: none; }
+  #hud { position: fixed; left: 16px; top: 14px; max-width: min(520px, 60vw); color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,0.7); pointer-events: none; }
+  #hud .task { font-weight: 700; font-size: 15px; letter-spacing: 0.3px; }
+  #hud .msg { font-size: 14px; margin-top: 4px; line-height: 1.35; }
+  #banner { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); font: 800 46px system-ui; color: #fff;
+            text-shadow: 0 2px 10px rgba(0,0,0,0.6); pointer-events: none; display: none; }
+  #map { position: fixed; right: 14px; top: 14px; background: rgba(20,28,32,0.82); border-radius: 10px; padding: 6px; }
+  #map canvas { display: block; }
+  #keys { position: fixed; left: 16px; bottom: 14px; color: #fff; font-size: 12.5px; opacity: 0.9; text-shadow: 0 1px 3px rgba(0,0,0,0.8); pointer-events: none; }
+  #crosshair { position: fixed; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%;
+               border: 2px solid rgba(255,255,255,0.8); pointer-events: none; }
+
+  #overlay { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(10,16,20,0.55); z-index: 10; }
+  #overlay.hidden { display: none; }
+  .card { background: var(--panel); border-radius: 14px; padding: 26px 28px; width: min(640px, 92vw); max-height: 88vh; overflow: auto;
+          box-shadow: 0 10px 40px rgba(0,0,0,0.35); }
+  .card h1 { margin: 0 0 4px; color: var(--ink); font-size: 24px; }
+  .card h2 { margin: 0 0 10px; color: var(--ink); font-size: 20px; }
+  .card .sub { color: var(--teal); font-weight: 600; margin-bottom: 14px; }
+  .card p, .card li { line-height: 1.45; font-size: 15px; }
+  .card ul { padding-left: 20px; }
+  .tasks { display: grid; gap: 10px; margin: 16px 0 8px; }
+  .taskbtn { text-align: left; border: 1px solid #d6dde0; border-radius: 10px; padding: 12px 14px; background: #fff; cursor: pointer; font: inherit; }
+  .taskbtn:hover { border-color: var(--teal); background: #f2f8f7; }
+  .taskbtn b { color: var(--ink); display: block; font-size: 15.5px; }
+  .taskbtn span { color: #52606d; font-size: 13.5px; }
+  .btn { display: inline-block; border: 0; border-radius: 9px; padding: 10px 18px; font: 600 15px system-ui; cursor: pointer; background: var(--teal); color: #fff; margin: 6px 8px 0 0; }
+  .btn.secondary { background: #e3e9ec; color: var(--ink); }
+  table.res { border-collapse: collapse; width: 100%; margin: 8px 0 4px; font-size: 14.5px; }
+  table.res td { padding: 6px 4px; border-bottom: 1px solid #e6eaed; }
+  table.res td:last-child { text-align: right; font-weight: 600; color: var(--ink); }
+  table.res td.ok { color: #23854a; font-weight: 800; font-size: 17px; } table.res td.no { color: #c0392b; font-weight: 800; font-size: 17px; }
+  .small { font-size: 12.5px; color: #66727d; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; margin: 6px 0 2px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; }
+
+  #touch { position: fixed; right: 16px; bottom: 16px; display: none; gap: 8px; grid-template-columns: repeat(3, 56px); z-index: 5; }
+  #touch button { height: 56px; border-radius: 12px; border: 0; background: rgba(255,255,255,0.85); font: 700 20px system-ui; color: var(--ink); touch-action: none; }
+  #touch .confirm { grid-column: span 3; background: var(--orange); color: #fff; font-size: 16px; }
+  body.touch #touch { display: grid; }
+  body.touch #keys { display: none; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="crosshair"></div>
+<div id="hud"><div class="task" id="hudTask"></div><div class="msg" id="hudMsg"></div></div>
+<div id="banner"></div>
+<div id="map"><canvas id="mapc" width="150" height="240"></canvas></div>
+<div id="keys">W/S or ↑/↓ walk · A/D strafe · ←/→ or mouse turn (click the room to look around) · <b>Space</b> confirm square · <b>Enter</b> finish trial · <b>Esc</b> menu</div>
+<div id="touch">
+  <button data-k="turnL">⟲</button><button data-k="fwd">▲</button><button data-k="turnR">⟳</button>
+  <button data-k="left">◀</button><button data-k="back">▼</button><button data-k="right">▶</button>
+  <button class="confirm" data-k="confirm">Confirm square</button>
+</div>
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+"use strict";
+/* ============================================================
+   AR walking navigation tasks: web demo
+   A browser re-creation of three tasks developed for an AR study
+   (ACPP, BRPP, WalCT-AR). Layouts and trials here are illustrative
+   and differ from the research versions.
+   ============================================================ */
+
+// ---------- World geometry (metres) ----------
+const S = 100;                 // CSS px per metre
+const ROOM = { w: 3.0, d: 5.6, h: 2.5 };   // x in [-1.5, 1.5], z in [0, 5.6]
+const EYE = 1.6;
+const START = { x: 0, z: 0.35 };
+const SQ = 0.30;               // square size
+const PICK_R = 0.24;           // how close you must stand to a square to select it
+
+// Doubled-Corsi-style layout (18 squares) for ACPP and BRPP: illustrative positions
+const LAYOUT18 = {
+  1:[-0.95,1.05], 2:[0.02,1.0], 3:[0.98,1.15], 4:[-0.48,1.65], 5:[0.55,1.75], 6:[-1.08,2.3],
+  7:[0.08,2.35], 8:[1.02,2.55], 9:[-0.42,2.95], 10:[0.58,3.15], 11:[-1.02,3.65], 12:[0.02,3.7],
+  13:[1.06,3.85], 14:[-0.5,4.3], 15:[0.5,4.4], 16:[-1.1,4.95], 17:[0.06,5.0], 18:[1.0,4.9]
+};
+// Corsi-style layout (9 squares) for WalCT-AR: illustrative positions
+const LAYOUT9 = {
+  1:[-0.85,1.55], 2:[0.3,1.45], 3:[0.95,2.05], 4:[-0.25,2.25], 5:[0.55,2.8], 6:[-0.95,2.9],
+  7:[0.05,3.4], 8:[0.92,3.6], 9:[-0.6,4.0]
+};
+
+// ---------- Demo trials (NOT the research configurations) ----------
+const ACPP_TRIALS = [
+  { green: [3, 16], red: [1, 10, 15], blue: [7, 11] },
+  { green: [2, 13], red: [4, 8, 17], blue: [6, 12, 18] }
+];
+const BRPP_BASE = [3, 10, 6, 11, 17, 13, 5];
+const BRPP_TRIALS = [ { blocked: [6] }, { blocked: [10, 17] } ];
+const WALCT_DEMO = [[6, 3, 8], [9, 2, 4, 7]];   // two example sequences (length 3 and 4)
+
+// ---------- Small helpers ----------
+const $ = (id) => document.getElementById(id);
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+function pathLength(ids, layout) {
+  let L = 0;
+  for (let i = 1; i < ids.length; i++) L += dist(layout[ids[i - 1]], layout[ids[i]]);
+  return L;
+}
+function permutations(arr) {
+  if (arr.length <= 1) return [arr.slice()];
+  const out = [];
+  arr.forEach((x, i) => {
+    const rest = arr.slice(0, i).concat(arr.slice(i + 1));
+    for (const p of permutations(rest)) out.push([x].concat(p));
+  });
+  return out;
+}
+const fmt = (x, d = 2) => Number(x).toFixed(d);
+const pct = (x) => Math.round(x * 100) + "%";
+
+// ---------- Scoring (pure functions) ----------
+function acppOptimal(trial, layout) {
+  let best = null;
+  for (const [g1, g2] of [[trial.green[0], trial.green[1]], [trial.green[1], trial.green[0]]]) {
+    for (const rp of permutations(trial.red)) {
+      for (const bp of permutations(trial.blue)) {
+        const mid = [];
+        for (let i = 0; i < rp.length; i++) { mid.push(rp[i]); if (i < bp.length) mid.push(bp[i]); }
+        const seq = [g1].concat(mid, [g2]);
+        const L = pathLength(seq, layout);
+        if (!best || L < best.length) best = { seq, length: L };
+      }
+    }
+  }
+  return best;
+}
+function acppScore(trial, picks, layout) {
+  const colorOf = (id) => trial.green.includes(id) ? "G" : trial.red.includes(id) ? "R" : trial.blue.includes(id) ? "B" : "N";
+  const cols = picks.map(colorOf);
+  const active = trial.green.concat(trial.red, trial.blue);
+  const rules = {
+    startGreen: cols[0] === "G",
+    thenRed: cols[1] === "R",
+    alternate: (() => {
+      const mid = cols.slice(1, -1);
+      if (mid.length === 0) return false;
+      for (let i = 0; i < mid.length; i++) if (mid[i] !== (i % 2 === 0 ? "R" : "B")) return false;
+      return true;
+    })(),
+    allOnce: active.every((id) => picks.filter((p) => p === id).length === 1) && picks.every((p) => active.includes(p)),
+    endOtherGreen: picks.length > 1 && cols[cols.length - 1] === "G" && picks[picks.length - 1] !== picks[0]
+  };
+  const compliant = Object.values(rules).every(Boolean);
+  const opt = acppOptimal(trial, layout);
+  const yours = pathLength(picks, layout);
+  return { rules, compliant, optimal: opt.length, yours, optimality: compliant && yours > 0 ? Math.min(1, opt.length / yours) : null };
+}
+function brppOptimal(base, blocked, layout) {
+  const free = Object.keys(layout).map(Number).filter((id) => !base.includes(id));
+  const slots = base.map((id, i) => blocked.includes(id) ? i : -1).filter((i) => i >= 0);
+  let best = null;
+  const choose = (k, used, acc) => {
+    if (k === slots.length) {
+      const seq = base.slice(); slots.forEach((s, j) => { seq[s] = acc[j]; });
+      const L = pathLength(seq, layout);
+      if (!best || L < best.length) best = { seq, length: L };
+      return;
+    }
+    for (const f of free) if (!used.has(f)) { used.add(f); choose(k + 1, used, acc.concat([f])); used.delete(f); }
+  };
+  choose(0, new Set(), []);
+  return best;
+}
+function brppScore(base, blocked, picks, layout) {
+  const lengthOk = picks.length === base.length;
+  const noBlocked = picks.every((p) => !blocked.includes(p));
+  const distinct = new Set(picks).size === picks.length;
+  let memErrors = null, keptOk = false, replOk = false;
+  if (lengthOk) {
+    memErrors = 0;
+    base.forEach((id, i) => { if (!blocked.includes(id) && picks[i] !== id) memErrors++; });
+    keptOk = memErrors === 0;
+    replOk = base.every((id, i) => !blocked.includes(id) || (!base.includes(picks[i])));
+  }
+  const rules = { sevenPositions: lengthOk, avoidBlocked: noBlocked, keptPositions: keptOk, validReplacements: replOk && distinct };
+  const compliant = Object.values(rules).every(Boolean);
+  const opt = brppOptimal(base, blocked, layout);
+  const yours = pathLength(picks, layout);
+  return { rules, compliant, memErrors, optimal: opt.length, yours, optimality: compliant && yours > 0 ? Math.min(1, opt.length / yours) : null };
+}
+
+// ---------- 3D scene (WebGL, no libraries) ----------
+// Squares keep a tiny element-like object (classList / dataset) so the task logic stays simple.
+function makeSq() {
+  const set = new Set(["face", "sq"]);
+  return {
+    dataset: {},
+    classList: { add: (...c) => c.forEach((x) => set.add(x)), remove: (...c) => c.forEach((x) => set.delete(x)), contains: (c) => set.has(c) },
+    set className(v) { set.clear(); v.split(/\s+/).filter(Boolean).forEach((x) => set.add(x)); },
+    remove() {}
+  };
+}
+let squareEls = {};
+function buildSquares(layout) { squareEls = {}; for (const id of Object.keys(layout)) squareEls[id] = makeSq(); }
+function setSquareClass(id, cls) {
+  const el = squareEls[id]; if (!el) return;
+  el.classList.remove("green", "red", "blue", "violet", "lit", "blocked");
+  if (cls) el.classList.add(cls);
+}
+function clearSquares() { for (const el of Object.values(squareEls)) { el.className = "face sq"; delete el.dataset.n; } }
+
+const canvas = $("view");
+const gl = canvas.getContext("webgl", { antialias: true });
+const VS = `attribute vec3 aPos; attribute vec3 aCol; attribute float aMat;
+uniform mat4 uVP; varying vec3 vCol; varying float vMat; varying vec3 vW; varying float vD;
+void main(){ vec4 p = uVP * vec4(aPos,1.0); gl_Position = p; vCol=aCol; vMat=aMat; vW=aPos; vD=p.w; }`;
+const FS = `precision mediump float; varying vec3 vCol; varying float vMat; varying vec3 vW; varying float vD;
+void main(){ vec3 c = vCol;
+  if (vMat > 0.5 && vMat < 1.5) { float u = abs(vW.x) > 1.49 ? vW.z : vW.x; c *= 0.9 + 0.1 * sin(u * 45.0); }
+  if (vMat > 1.5 && vMat < 2.5) { c *= 0.97 + 0.03 * sin(vW.x * 3.0 + vW.z * 2.0); }
+  c *= mix(1.0, 0.78, clamp(vD / 7.0, 0.0, 1.0));
+  gl_FragColor = vec4(c, 1.0); }`;
+function compile(type, src) { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; }
+const prog = gl.createProgram();
+gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
+gl.useProgram(prog);
+const loc = { pos: gl.getAttribLocation(prog, "aPos"), col: gl.getAttribLocation(prog, "aCol"), mat: gl.getAttribLocation(prog, "aMat"), vp: gl.getUniformLocation(prog, "uVP") };
+gl.enable(gl.DEPTH_TEST);
+
+const hex = (h) => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
+const COL = { floor: hex("#dfe3e2"), wall: hex("#62ab96"), wallEnd: hex("#5aa38f"), ceil: hex("#eef2f0"), lamp: [1, 1, 1],
+  grey: hex("#9a9fa3"), green: hex("#3fb55a"), red: hex("#e0584f"), blue: hex("#4a72e0"), violet: hex("#8e63e6"), orange: hex("#f39a2b"),
+  white: [1, 1, 1], yellow: hex("#f6d32d"), start: hex("#62c9d1") };
+// world (x, y, z) -> GL (x, y, -z), so the image is not mirrored
+function pushQuad(arr, A, B, C, D, col, mat = 0) {
+  const v = (p) => arr.push(p[0], p[1], -p[2], col[0], col[1], col[2], mat);
+  v(A); v(B); v(C); v(A); v(C); v(D);
+}
+function hQuad(arr, x0, z0, x1, z1, y, col, mat = 0) { pushQuad(arr, [x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], col, mat); }
+function disk(arr, cx, cz, r, y, col, n = 28) {
+  for (let i = 0; i < n; i++) {
+    const a0 = i / n * 2 * Math.PI, a1 = (i + 1) / n * 2 * Math.PI;
+    const v = (x, z) => arr.push(x, y, -z, col[0], col[1], col[2], 0);
+    v(cx, cz); v(cx + Math.cos(a0) * r, cz + Math.sin(a0) * r); v(cx + Math.cos(a1) * r, cz + Math.sin(a1) * r);
+  }
+}
+let staticData = null;
+function buildRoom() {
+  const a = [], hw = ROOM.w / 2, d = ROOM.d, h = ROOM.h;
+  hQuad(a, -hw, 0, hw, d, 0, COL.floor, 2);
+  hQuad(a, -hw, 0, hw, d, h, COL.ceil);
+  pushQuad(a, [-hw, 0, 0], [-hw, 0, d], [-hw, h, d], [-hw, h, 0], COL.wall, 1);
+  pushQuad(a, [hw, 0, 0], [hw, 0, d], [hw, h, d], [hw, h, 0], COL.wall, 1);
+  pushQuad(a, [-hw, 0, d], [hw, 0, d], [hw, h, d], [-hw, h, d], COL.wallEnd, 1);
+  pushQuad(a, [-hw, 0, 0], [hw, 0, 0], [hw, h, 0], [-hw, h, 0], COL.wallEnd, 1);
+  for (const z of [1.4, 2.8, 4.2]) hQuad(a, -0.3, z - 0.15, 0.3, z + 0.15, h - 0.005, COL.lamp);
+  disk(a, START.x, START.z, 0.3, 0.003, COL.start);
+  disk(a, START.x, START.z, 0.2, 0.004, hex("#9fe0e5"));
+  staticData = new Float32Array(a);
+}
+function squareColor(el) {
+  const c = el.classList;
+  if (c.contains("green") || c.contains("lit")) return COL.green;
+  if (c.contains("red") || c.contains("blocked")) return COL.red;
+  if (c.contains("blue")) return COL.blue;
+  if (c.contains("violet")) return COL.violet;
+  return COL.grey;
+}
+function dynamicData() {
+  const a = [], hs = SQ / 2;
+  for (const [id, [x, z]] of Object.entries(state.layout)) {
+    const el = squareEls[id]; if (!el) continue;
+    hQuad(a, x - hs, z - hs, x + hs, z + hs, 0.01, squareColor(el));
+    if (el.classList.contains("blocked")) {   // white X
+      const t = 0.025, r = hs * 0.75;
+      pushQuad(a, [x - r, 0.012, z - r + t], [x - r + t, 0.012, z - r], [x + r, 0.012, z + r - t], [x + r - t, 0.012, z + r], COL.white);
+      pushQuad(a, [x + r - t, 0.012, z - r], [x + r, 0.012, z - r + t], [x - r + t, 0.012, z + r], [x - r, 0.012, z + r - t], COL.white);
+    }
+    if (el.classList.contains("xmark")) {     // ACPP: X on confirmed squares
+      const t = 0.03, r = hs * 0.7, y = 0.013, k = hex("#1f2933");
+      pushQuad(a, [x - r, y, z - r + t], [x - r + t, y, z - r], [x + r, y, z + r - t], [x + r - t, y, z + r], k);
+      pushQuad(a, [x + r - t, y, z - r], [x + r, y, z - r + t], [x - r + t, y, z + r], [x - r, y, z + r - t], k);
+    }
+    if (el.classList.contains("hover")) {     // outline: yellow when standing on it, green once confirmed
+      const o = hs + 0.04, t = 0.03, fc = el.classList.contains("confirmed") ? COL.green : COL.yellow;
+      hQuad(a, x - o, z - o, x + o, z - o + t, 0.012, fc); hQuad(a, x - o, z + o - t, x + o, z + o, 0.012, fc);
+      hQuad(a, x - o, z - o, x - o + t, z + o, 0.012, fc); hQuad(a, x + o - t, z - o, x + o, z + o, 0.012, fc);
+    }
+  }
+  return new Float32Array(a);
+}
+const buf = gl.createBuffer();
+function drawArray(data) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+  const st = 7 * 4;
+  gl.enableVertexAttribArray(loc.pos); gl.vertexAttribPointer(loc.pos, 3, gl.FLOAT, false, st, 0);
+  gl.enableVertexAttribArray(loc.col); gl.vertexAttribPointer(loc.col, 3, gl.FLOAT, false, st, 12);
+  gl.enableVertexAttribArray(loc.mat); gl.vertexAttribPointer(loc.mat, 1, gl.FLOAT, false, st, 24);
+  gl.drawArrays(gl.TRIANGLES, 0, data.length / 7);
+}
+function perspective(fovy, aspect, near, far) {
+  const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+  return [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, 2 * far * near * nf, 0];
+}
+function lookAt(e, t, u) {
+  let z = [e[0] - t[0], e[1] - t[1], e[2] - t[2]]; let l = Math.hypot(...z); z = z.map((v) => v / l);
+  let x = [u[1] * z[2] - u[2] * z[1], u[2] * z[0] - u[0] * z[2], u[0] * z[1] - u[1] * z[0]]; l = Math.hypot(...x); x = x.map((v) => v / l);
+  const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+  return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0,
+    -(x[0] * e[0] + x[1] * e[1] + x[2] * e[2]), -(y[0] * e[0] + y[1] * e[1] + y[2] * e[2]), -(z[0] * e[0] + z[1] * e[1] + z[2] * e[2]), 1];
+}
+function mul(a, b) { const o = new Array(16).fill(0);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; }
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
+}
+window.addEventListener("resize", resize); resize();
+function renderScene() {
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.clearColor(0.81, 0.84, 0.83, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const yaw = player.yaw * Math.PI / 180, pit = player.pitch * Math.PI / 180;
+  const e = [player.x, EYE, -player.z];
+  const t = [e[0] + Math.sin(yaw) * Math.cos(pit), e[1] + Math.sin(pit), e[2] - Math.cos(yaw) * Math.cos(pit)];
+  const vp = mul(perspective(70 * Math.PI / 180, canvas.width / canvas.height, 0.05, 40), lookAt(e, t, [0, 1, 0]));
+  gl.uniformMatrix4fv(loc.vp, false, new Float32Array(vp));
+  drawArray(staticData); drawArray(dynamicData());
+}
+
+// ---------- Player ----------
+const player = { x: START.x, z: START.z, yaw: 0, pitch: -18, walked: 0 };
+const keys = {};
+function renderCamera() { renderScene(); }
+function resetPlayer() { player.x = START.x; player.z = START.z; player.yaw = 0; player.pitch = -18; player.walked = 0; }
+
+// ---------- State machine ----------
+const state = { mode: "menu", task: null, layout: LAYOUT18, picks: [], canPick: false, hovered: null, t0: 0, sub: {} };
+function setHud(task, msg) { $("hudTask").textContent = task || ""; $("hudMsg").innerHTML = msg || ""; }
+function banner(text, ms = 900) {
+  const b = $("banner"); b.textContent = text; b.style.display = "block";
+  clearTimeout(banner._t); banner._t = setTimeout(() => (b.style.display = "none"), ms);
+}
+function showCard(html) { $("card").innerHTML = html; $("overlay").classList.remove("hidden"); if (document.pointerLockElement) document.exitPointerLock(); }
+function hideCard() { $("overlay").classList.add("hidden"); }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function menu() {
+  state.mode = "menu"; state.task = null; setHud("", "");
+  useLayout(LAYOUT18); clearSquares(); resetPlayer();
+  showCard(`
+    <h1>AR walking navigation tasks</h1>
+    <div class="sub">Interactive web demo · Sofia Pepe, Sapienza University of Rome</div>
+    <p>In the lab, these tasks run on a PICO 4 Enterprise headset in see-through augmented reality: participants physically walk to virtual squares on the floor of a real room and confirm each one with a controller. Here you can try a desktop version: walk around the virtual room and try two example trials of each task.</p>
+    <div class="tasks">
+      <button class="taskbtn" data-task="acpp"><b>ACPP · Alternating-Color Path-Planning</b><span>Plan a route through coloured squares following alternation rules. No memory load.</span></button>
+      <button class="taskbtn" data-task="brpp"><b>BRPP · Blocked-Route Path-Planning</b><span>Learn a seven-square route, then rebuild it when some squares are blocked.</span></button>
+      <button class="taskbtn" data-task="walct"><b>WalCT-AR · Walking Corsi Test</b><span>Watch squares light up and reproduce the sequence by walking.</span></button>
+    </div>
+    <p class="small">Controls: W/S or ↑/↓ to walk, A/D to step sideways, ←/→ or the mouse to turn (click the room to capture the mouse), Space to confirm the square you are standing on, Enter to finish a trial, Esc for this menu. On a phone, use the on-screen buttons. Layouts and trials in this demo are illustrative and differ from the research versions. No data are collected.</p>
+    <p class="small">Tasks designed by Sofia Pepe at the Spatial Cognition Lab, Sapienza University of Rome (supervisor: Prof. Laura Piccardi). Web demo built with AI-assisted development. <a href="https://github.com/SofiaPepe/NAV-AR_demo" target="_blank" rel="noopener">About the project</a></p>`);
+  document.querySelectorAll(".taskbtn").forEach((b) => b.onclick = () => startTask(b.dataset.task));
+}
+function useLayout(layout) { state.layout = layout; buildSquares(layout); }
+
+// ---------- Generic trial plumbing ----------
+function beginCollecting() {
+  state.picks = []; state.canPick = true; state.t0 = performance.now(); player.walked = 0;
+  banner("GO", 800);
+}
+function nearestSquare() {
+  let hov = null, best = PICK_R;
+  for (const [id, [x, z]] of Object.entries(state.layout)) {
+    const d = Math.hypot(player.x - x, player.z - z);
+    if (d < best) { best = d; hov = id; }
+  }
+  return hov;
+}
+function confirmSquare() {
+  if (state.mode !== "trial" || !state.canPick) return;
+  const near = nearestSquare();
+  if (!near) return;
+  const id = Number(near);
+  state.picks.push(id);
+  const el = squareEls[id];
+  if (state.task === "acpp") el.classList.add("xmark");   // ACPP: the X stays on the square
+  el.classList.add("confirmed");                          // green outline while you stand on it
+  updateTrialHud();
+}
+function finishTrial() {
+  if (state.mode !== "trial" || !state.canPick || state.picks.length === 0) return;
+  state.canPick = false;
+  const rt = (performance.now() - state.t0) / 1000;
+  const handler = { acpp: acppEnd, brpp: brppEnd, walct: walctEnd }[state.task];
+  handler(rt);
+}
+function updateTrialHud() {
+  const f = { acpp: acppHud, brpp: brppHud, walct: walctHud }[state.task];
+  if (f) f();
+}
+function rulesTable(rules, labels) {
+  return Object.entries(labels).map(([k, label]) =>
+    `<tr><td>${label}</td><td class="${rules[k] ? "ok" : "no"}">${rules[k] ? "✓" : "✗"}</td></tr>`).join("");
+}
+async function walkBackToStart() {
+  // put the participant back on the start disk between trials
+  resetPlayer();
+}
+
+// ---------- ACPP ----------
+function startTask(task) {
+  hideCard(); state.task = task; state.sub = { trial: 0, results: [] };
+  if (task === "acpp") acppIntro(); else if (task === "brpp") brppIntro(); else walctIntro();
+}
+function acppIntro() {
+  useLayout(LAYOUT18);
+  showCard(`
+    <h2>ACPP · Alternating-Color Path-Planning</h2>
+    <div class="legend"><span><i style="background:var(--green)"></i>green</span><span><i style="background:var(--red)"></i>red</span><span><i style="background:var(--blue)"></i>blue</span></div>
+    <ul>
+      <li>Start on one of the two <b>green</b> squares.</li>
+      <li>Go next to a <b>red</b> square, then <b>alternate red and blue</b>.</li>
+      <li>Visit <b>every coloured square once</b> and finish on the <b>other green</b> square.</li>
+      <li>Take the <b>shortest route</b> you can.</li>
+    </ul>
+    <p>Walk onto a square (it gets a yellow outline) and press <b>Space</b> to confirm it: an X marks the squares you have confirmed. When you are done, walk back to the blue start disk or press <b>Enter</b>.</p>
+    <p class="small">Two example trials. The app scores rule compliance and compares your route with the shortest legal route.</p>
+    <button class="btn" id="go">Start</button><button class="btn secondary" id="back">Back to menu</button>`);
+  $("go").onclick = () => { hideCard(); acppTrial(); };
+  $("back").onclick = menu;
+}
+function acppTrial() {
+  const t = ACPP_TRIALS[state.sub.trial];
+  clearSquares(); resetPlayer(); state.mode = "trial";
+  t.green.forEach((id) => setSquareClass(id, "green"));
+  t.red.forEach((id) => setSquareClass(id, "red"));
+  t.blue.forEach((id) => setSquareClass(id, "blue"));
+  beginCollecting(); acppHud();
+}
+function acppHud() {
+  const t = ACPP_TRIALS[state.sub.trial];
+  const n = t.green.length + t.red.length + t.blue.length;
+  setHud(`ACPP · trial ${state.sub.trial + 1} of ${ACPP_TRIALS.length}`,
+    `Green → red → blue → red … → other green. Confirmed: ${state.picks.length} of ${n}.<br>Walk back to the start disk or press Enter to finish.`);
+}
+function acppEnd(rt) {
+  const t = ACPP_TRIALS[state.sub.trial];
+  const r = acppScore(t, state.picks, LAYOUT18);
+  state.sub.results.push(r);
+  const last = state.sub.trial === ACPP_TRIALS.length - 1;
+  showCard(`
+    <h2>ACPP · trial ${state.sub.trial + 1} result</h2>
+    <table class="res">
+      ${rulesTable(r.rules, { startGreen: "Started on a green square", thenRed: "Went next to a red square", alternate: "Alternated red and blue", allOnce: "Visited every coloured square once", endOtherGreen: "Finished on the other green square" })}
+      <tr><td>Your route (confirmed squares)</td><td>${fmt(r.yours)} m</td></tr>
+      <tr><td>Shortest legal route</td><td>${fmt(r.optimal)} m</td></tr>
+      <tr><td>Sequence optimality</td><td>${r.optimality === null ? "n/a (rules not met)" : pct(r.optimality)}</td></tr>
+      <tr><td>Distance actually walked</td><td>${fmt(player.walked)} m</td></tr>
+      <tr><td>Time</td><td>${fmt(rt, 1)} s</td></tr>
+    </table>
+    <p class="small">Sequence optimality compares the order you chose with the shortest order that follows all the rules. In the study, locomotor directness (how efficiently you walk between squares) is scored separately from the headset trajectory.</p>
+    <button class="btn" id="next">${last ? "Back to menu" : "Next trial"}</button>`);
+  $("next").onclick = () => { if (last) menu(); else { state.sub.trial++; hideCard(); acppTrial(); } };
+}
+
+// ---------- BRPP ----------
+function brppIntro() {
+  useLayout(LAYOUT18);
+  showCard(`
+    <h2>BRPP · Blocked-Route Path-Planning</h2>
+    <p><b>Phase 1 · Learn.</b> Seven squares light up in <b style="color:var(--green)">green</b>, one after the other. Then walk the same route, confirming each square with <b>Space</b>.</p>
+    <p><b>Phase 2 · Blocked route.</b> The route is no longer shown. Some of its squares are <b style="color:var(--red)">blocked</b>. Rebuild the seven-square route: keep every other square in its original position, replace each blocked one with a free square, and keep the route as short as possible.</p>
+    <p>Standing on a square gives it a yellow outline; it turns green when you confirm it and disappears when you walk away, so no trace of your route stays on the floor. Finish each attempt by walking back to the start disk or pressing <b>Enter</b>.</p>
+    <p class="small">Two example blocked trials. In the study, participants must reproduce the route correctly three times in a row before the blocked trials; here once is enough.</p>
+    <button class="btn" id="go">Start</button><button class="btn secondary" id="back">Back to menu</button>`);
+  $("go").onclick = () => { hideCard(); state.sub.phase = "learn"; brppLearn(); };
+  $("back").onclick = menu;
+}
+async function brppShowBase() {
+  state.mode = "showing"; state.canPick = false; clearSquares(); resetPlayer();
+  setHud("BRPP · learning", "Watch the route…");
+  await sleep(600);
+  for (const id of BRPP_BASE) { setSquareClass(id, "lit"); await sleep(750); setSquareClass(id, null); await sleep(200); }
+}
+async function brppLearn() {
+  await brppShowBase();
+  if (state.task !== "brpp") return;
+  state.mode = "trial"; beginCollecting(); brppHud();
+}
+function brppHud() {
+  if (state.sub.phase === "learn") setHud("BRPP · learning", `Walk the route you just saw. Confirmed: ${state.picks.length} of 7.`);
+  else setHud(`BRPP · blocked trial ${state.sub.trial + 1} of ${BRPP_TRIALS.length}`, `Rebuild the 7-square route around the blocked squares. Confirmed: ${state.picks.length} of 7.`);
+}
+function brppEnd(rt) {
+  if (state.sub.phase === "learn") {
+    const correct = state.picks.length === 7 && state.picks.every((p, i) => p === BRPP_BASE[i]);
+    showCard(`
+      <h2>${correct ? "Route learned ✓" : "Not quite"}</h2>
+      <p>${correct ? "You reproduced the seven-square route correctly. Now the blocked trials begin: the route will not be shown again." : "The route was not reproduced exactly. Watch it again and try once more."}</p>
+      <button class="btn" id="next">${correct ? "Start blocked trials" : "Show the route again"}</button>
+      <button class="btn secondary" id="back">Back to menu</button>`);
+    $("next").onclick = () => { hideCard(); if (correct) { state.sub.phase = "blocked"; state.sub.trial = 0; brppBlocked(); } else brppLearn(); };
+    $("back").onclick = menu;
+    return;
+  }
+  const t = BRPP_TRIALS[state.sub.trial];
+  const r = brppScore(BRPP_BASE, t.blocked, state.picks, LAYOUT18);
+  const last = state.sub.trial === BRPP_TRIALS.length - 1;
+  showCard(`
+    <h2>BRPP · blocked trial ${state.sub.trial + 1} result</h2>
+    <table class="res">
+      ${rulesTable(r.rules, { sevenPositions: "Seven positions in the route", avoidBlocked: "No blocked square used", keptPositions: "Unblocked squares kept in place", validReplacements: "Blocked positions replaced with new squares" })}
+      <tr><td>Sequence-memory errors</td><td>${r.memErrors === null ? "n/a" : r.memErrors}</td></tr>
+      <tr><td>Your route</td><td>${fmt(r.yours)} m</td></tr>
+      <tr><td>Shortest legal route</td><td>${fmt(r.optimal)} m</td></tr>
+      <tr><td>Sequence optimality</td><td>${r.optimality === null ? "n/a (rules not met)" : pct(r.optimality)}</td></tr>
+      <tr><td>Time</td><td>${fmt(rt, 1)} s</td></tr>
+    </table>
+    <button class="btn" id="next">${last ? "Back to menu" : "Next trial"}</button>`);
+  $("next").onclick = () => { if (last) menu(); else { state.sub.trial++; hideCard(); brppBlocked(); } };
+}
+function brppBlocked() {
+  const t = BRPP_TRIALS[state.sub.trial];
+  clearSquares(); resetPlayer(); state.mode = "trial";
+  t.blocked.forEach((id) => setSquareClass(id, "blocked"));
+  beginCollecting(); brppHud();
+}
+
+// ---------- WalCT-AR ----------
+function walctIntro() {
+  useLayout(LAYOUT9);
+  showCard(`
+    <h2>WalCT-AR · Walking Corsi Test</h2>
+    <p>Squares will light up <b style="color:var(--green)">green</b> one after the other. When you see <b>GO</b>, walk to the same squares <b>in the same order</b>, confirming each with <b>Space</b>, then walk back to the start disk or press <b>Enter</b>.</p>
+    <p>Standing on a square gives it a yellow outline; it turns green when you confirm it and disappears when you walk away.</p>
+    <p class="small">Two example sequences, of 3 and 4 squares. In the full test, sequences start at 2 squares and get longer after a correct trial, until two errors at the same length; the score is the longest sequence reproduced (span).</p>
+    <button class="btn" id="go">Start</button><button class="btn secondary" id="back">Back to menu</button>`);
+  $("go").onclick = () => { hideCard(); state.sub = { idx: 0, log: [] }; walctTrial(); };
+  $("back").onclick = menu;
+}
+async function walctTrial() {
+  const seq = WALCT_DEMO[state.sub.idx];
+  state.mode = "showing"; state.canPick = false; clearSquares(); resetPlayer();
+  setHud(`WalCT-AR · example ${state.sub.idx + 1} of ${WALCT_DEMO.length} · ${seq.length} squares`, "Watch the sequence…");
+  await sleep(700);
+  for (const id of seq) { if (state.task !== "walct") return; setSquareClass(id, "lit"); await sleep(1000); setSquareClass(id, null); await sleep(300); }
+  if (state.task !== "walct") return;
+  state.mode = "trial"; beginCollecting(); walctHud();
+}
+function walctHud() {
+  const seq = WALCT_DEMO[state.sub.idx];
+  setHud(`WalCT-AR · example ${state.sub.idx + 1} of ${WALCT_DEMO.length} · ${seq.length} squares`,
+    `Reproduce the sequence by walking. Confirmed: ${state.picks.length} of ${seq.length}.`);
+}
+function walctEnd(rt) {
+  const sub = state.sub;
+  const seq = WALCT_DEMO[sub.idx];
+  const correct = state.picks.length === seq.length && state.picks.every((p, i) => p === seq[i]);
+  sub.log.push({ length: seq.length, correct, rt });
+  banner(correct ? "✓" : "✗", 700);
+  setTimeout(() => {
+    if (sub.idx < WALCT_DEMO.length - 1) { sub.idx++; walctTrial(); return; }
+    walctResult();
+  }, 750);
+}
+function walctResult() {
+  const sub = state.sub;
+  const rows = sub.log.map((l, i) => `<tr><td>Example ${i + 1} · ${l.length} squares</td><td class="${l.correct ? "ok" : "no"}">${l.correct ? "✓" : "✗"}</td></tr>`).join("");
+  const best = Math.max(0, ...sub.log.filter((l) => l.correct).map((l) => l.length));
+  showCard(`
+    <h2>WalCT-AR · result</h2>
+    <table class="res">
+      ${rows}
+      <tr><td>Longest sequence reproduced</td><td>${best || "-"}</td></tr>
+    </table>
+    <p class="small">In the full test, sequences keep getting longer until two errors at the same length. In the study, span in the AR version is compared with the standard Walking Corsi Test, where an examiner shows the sequence by walking it.</p>
+    <button class="btn" id="next">Back to menu</button>`);
+  $("next").onclick = menu;
+}
+
+// ---------- Input ----------
+document.addEventListener("keydown", (e) => {
+  keys[e.code] = true;
+  if (e.code === "Space") { e.preventDefault(); confirmSquare(); }
+  if (e.code === "Enter") { finishTrial(); }
+  if (e.code === "Escape") { state.task = null; menu(); }
+  if (e.code.startsWith("Arrow")) e.preventDefault();
+});
+document.addEventListener("keyup", (e) => { keys[e.code] = false; });
+const view = $("view");
+view.addEventListener("click", () => {
+  if (state.mode === "trial" || state.mode === "showing") { if (view.requestPointerLock) view.requestPointerLock(); }
+});
+document.addEventListener("mousemove", (e) => {
+  if (document.pointerLockElement === view) {
+    player.yaw += e.movementX * 0.15;
+    player.pitch = Math.max(-75, Math.min(30, player.pitch - e.movementY * 0.15));
+  }
+});
+// drag to look (fallback, and for touch)
+let drag = null;
+view.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse") drag = { x: e.clientX, y: e.clientY }; });
+window.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  player.yaw += (e.clientX - drag.x) * 0.25;
+  player.pitch = Math.max(-75, Math.min(30, player.pitch - (e.clientY - drag.y) * 0.25));
+  drag = { x: e.clientX, y: e.clientY };
+});
+window.addEventListener("pointerup", () => (drag = null));
+// touch buttons
+const touchState = {};
+if ("ontouchstart" in window || navigator.maxTouchPoints > 0) document.body.classList.add("touch");
+document.querySelectorAll("#touch button").forEach((b) => {
+  const k = b.dataset.k;
+  b.addEventListener("pointerdown", (e) => { e.preventDefault(); if (k === "confirm") confirmSquare(); else touchState[k] = true; });
+  b.addEventListener("pointerup", () => (touchState[k] = false));
+  b.addEventListener("pointerleave", () => (touchState[k] = false));
+});
+
+// ---------- Main loop ----------
+let lastT = performance.now();
+function tick(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+  if (state.mode === "trial" || state.mode === "showing") {
+    const speed = 1.3, turn = 90;
+    let f = 0, s = 0;
+    if (keys.KeyW || keys.ArrowUp || touchState.fwd) f += 1;
+    if (keys.KeyS || keys.ArrowDown || touchState.back) f -= 1;
+    if (keys.KeyD || touchState.right) s += 1;
+    if (keys.KeyA || touchState.left) s -= 1;
+    if (keys.ArrowLeft || touchState.turnL) player.yaw -= turn * dt;
+    if (keys.ArrowRight || touchState.turnR) player.yaw += turn * dt;
+    if (f || s) {
+      const len = Math.hypot(f, s); f /= len; s /= len;
+      const a = player.yaw * Math.PI / 180;
+      const dx = (Math.sin(a) * f + Math.cos(a) * s) * speed * dt;
+      const dz = (Math.cos(a) * f - Math.sin(a) * s) * speed * dt;
+      const nx = Math.max(-ROOM.w / 2 + 0.2, Math.min(ROOM.w / 2 - 0.2, player.x + dx));
+      const nz = Math.max(0.15, Math.min(ROOM.d - 0.2, player.z + dz));
+      if (state.canPick) player.walked += Math.hypot(nx - player.x, nz - player.z);
+      player.x = nx; player.z = nz;
+    }
+    // hover: the square you are standing on
+    const hov = nearestSquare();
+    if (hov !== state.hovered) {
+      if (state.hovered && squareEls[state.hovered]) squareEls[state.hovered].classList.remove("hover", "confirmed");
+      state.hovered = hov;
+      if (hov && state.canPick) squareEls[hov].classList.add("hover");
+    }
+    // returning to the start disk ends the trial (as in the lab)
+    if (state.mode === "trial" && state.canPick && state.picks.length > 0 &&
+        Math.hypot(player.x - START.x, player.z - START.z) < 0.25) finishTrial();
+  }
+  renderCamera(); drawMap();
+  requestAnimationFrame(tick);
+}
+
+// ---------- Minimap ----------
+const mapc = $("mapc"), mctx = mapc.getContext("2d");
+function drawMap() {
+  const W = mapc.width, H = mapc.height, pad = 8;
+  const sx = (W - 2 * pad) / ROOM.w, sz = (H - 2 * pad) / ROOM.d;
+  const X = (x) => pad + (x + ROOM.w / 2) * sx, Z = (z) => H - pad - z * sz;
+  mctx.clearRect(0, 0, W, H);
+  mctx.fillStyle = "#dfe3e2"; mctx.fillRect(pad, pad, W - 2 * pad, H - 2 * pad);
+  mctx.strokeStyle = "#5fa894"; mctx.lineWidth = 3; mctx.strokeRect(pad, pad, W - 2 * pad, H - 2 * pad);
+  mctx.fillStyle = "rgba(70,200,210,0.7)"; mctx.beginPath(); mctx.arc(X(START.x), Z(START.z), 0.3 * sx, 0, 7); mctx.fill();
+  const colorFor = (el) => el.classList.contains("green") || el.classList.contains("lit") ? "#3fb55a" :
+    el.classList.contains("red") || el.classList.contains("blocked") ? "#e0584f" :
+    el.classList.contains("blue") ? "#4a72e0" : el.classList.contains("violet") ? "#8e63e6" : "#9a9fa3";
+  for (const [id, [x, z]] of Object.entries(state.layout)) {
+    const el = squareEls[id]; if (!el) continue;
+    mctx.fillStyle = colorFor(el);
+    mctx.fillRect(X(x) - SQ / 2 * sx, Z(z) - SQ / 2 * sz, SQ * sx, SQ * sz);
+    if (el.classList.contains("xmark")) {
+      mctx.strokeStyle = "#1f2933"; mctx.lineWidth = 1.5; const r = 3.2; mctx.beginPath();
+      mctx.moveTo(X(x) - r, Z(z) - r); mctx.lineTo(X(x) + r, Z(z) + r); mctx.moveTo(X(x) + r, Z(z) - r); mctx.lineTo(X(x) - r, Z(z) + r); mctx.stroke();
+    }
+  }
+  const a = player.yaw * Math.PI / 180, px = X(player.x), pz = Z(player.z);
+  mctx.fillStyle = "#17324d"; mctx.beginPath();
+  mctx.moveTo(px + Math.sin(a) * 9, pz - Math.cos(a) * 9);
+  mctx.lineTo(px + Math.sin(a + 2.5) * 6, pz - Math.cos(a + 2.5) * 6);
+  mctx.lineTo(px + Math.sin(a - 2.5) * 6, pz - Math.cos(a - 2.5) * 6);
+  mctx.closePath(); mctx.fill();
+}
+
+// ---------- Boot ----------
+buildRoom();
+menu();
+requestAnimationFrame(tick);
+
+// Hooks used for automated testing
+window.__demo = { state, player, startTask, acppScore, brppScore, acppOptimal, brppOptimal, ACPP_TRIALS, BRPP_BASE, BRPP_TRIALS, LAYOUT18, LAYOUT9,
+  hideCard, acppTrial, nearestSquare, brppBlocked, setSquareClass, clearSquares, useLayout, confirmSquare, finishTrial };
+</script>
+</body>
+</html>
