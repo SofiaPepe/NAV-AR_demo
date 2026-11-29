@@ -39,6 +39,9 @@
   .taskbtn b { color: var(--ink); display: block; font-size: 15.5px; }
   .taskbtn span { color: #52606d; font-size: 13.5px; }
   .btn { display: inline-block; border: 0; border-radius: 9px; padding: 10px 18px; font: 600 15px system-ui; cursor: pointer; background: var(--teal); color: #fff; margin: 6px 8px 0 0; }
+  .langs { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; margin: -8px -6px 8px 0; }
+  .langs button { border: 1px solid #d6dde0; background: #fff; border-radius: 7px; padding: 4px 9px; font: 600 12.5px system-ui; color: #52606d; cursor: pointer; }
+  .langs button.on { background: var(--teal); border-color: var(--teal); color: #fff; }
   .btn.secondary { background: #e3e9ec; color: var(--ink); }
   table.res { border-collapse: collapse; width: 100%; margin: 8px 0 4px; font-size: 14.5px; }
   table.res td { padding: 6px 4px; border-bottom: 1px solid #e6eaed; }
@@ -88,12 +91,12 @@
 <div id="hud"><div class="task" id="hudTask"></div><div class="msg" id="hudMsg"></div></div>
 <div id="banner"></div>
 <div id="map"><canvas id="mapc" width="150" height="240"></canvas></div>
-<div id="keys">W/S or ↑/↓ walk · A/D strafe · ←/→ or mouse turn (click the room to look around) · <b>Space</b> confirm square · <b>Enter</b> finish trial · <b>Esc</b> menu</div>
+<div id="keys"></div>
 <div id="touch">
   <button data-k="turnL">⟲</button><button data-k="fwd">▲</button><button data-k="turnR">⟳</button>
   <button data-k="left">◀</button><button data-k="back">▼</button><button data-k="right">▶</button>
-  <button class="confirm" data-k="confirm">Confirm square</button>
-  <button class="small2" data-k="menu">Menu</button><button class="small2 finish" data-k="finish">Finish trial</button>
+  <button class="confirm" data-k="confirm" id="tConfirm">Confirm square</button>
+  <button class="small2" data-k="menu" id="tMenu">Menu</button><button class="small2 finish" data-k="finish" id="tFinish">Finish trial</button>
 </div>
 <div id="overlay"><div class="card" id="card"></div></div>
 
@@ -371,9 +374,228 @@ const keys = {};
 function renderCamera() { renderScene(); }
 function resetPlayer() { player.x = START.x; player.z = START.z; player.yaw = 0; player.pitch = -18; player.walked = 0; }
 
+// ---------- Languages ----------
+const I18N = {
+en: {
+  keys: "W/S or ↑/↓ walk · A/D strafe · ←/→ or mouse turn (click the room to look around) · <b>Space</b> confirm square · <b>Enter</b> finish trial · <b>Esc</b> menu",
+  confirmBtn: "Confirm square", menuBtn: "Menu", finishBtn: "Finish trial",
+  title: "AR walking navigation tasks",
+  sub: "Interactive web demo · Sofia Pepe, Sapienza University of Rome",
+  intro: "In the lab, these tasks run on a PICO 4 Enterprise headset in see-through augmented reality: participants physically walk to virtual squares on the floor of a real room and confirm each one with a controller. Here you can try a desktop version: walk around the virtual room and try two example trials of each task.",
+  acppName: "ACPP · Alternating-Color Path-Planning", acppDesc: "Plan a route through coloured squares following alternation rules. No memory load.",
+  brppName: "BRPP · Blocked-Route Path-Planning", brppDesc: "Learn a seven-square route, then rebuild it when some squares are blocked.",
+  walctName: "WalCT-AR · Walking Corsi Test", walctDesc: "Watch squares light up and reproduce the sequence by walking.",
+  controls: "Controls: W/S or ↑/↓ to walk, A/D to step sideways, ←/→ or the mouse to turn (click the room to capture the mouse), Space to confirm the square you are standing on, Enter to finish a trial, Esc for this menu. On a phone, use the on-screen buttons. Layouts and trials in this demo are illustrative and differ from the research versions. No data are collected.",
+  credits: "Tasks designed by Sofia Pepe at the Spatial Cognition Lab, Sapienza University of Rome (supervisor: Prof. Laura Piccardi).",
+  about: "About the project",
+  start: "Start", back: "Back to menu", next: "Next trial",
+  green: "green", red: "red", blue: "blue",
+  trial: "{task} · trial {n} of {N}", result: "{task} · trial {n} result",
+  acppRules: "<li>Start on one of the two <b>green</b> squares.</li><li>Go next to a <b>red</b> square, then <b>alternate red and blue</b>.</li><li>Visit <b>every coloured square once</b> and finish on the <b>other green</b> square.</li><li>Take the <b>shortest route</b> you can.</li>",
+  acppHow: "Walk onto a square (it gets a yellow outline) and press <b>Space</b> to confirm it: an X marks the squares you have confirmed. When you are done, walk back to the blue start disk or press <b>Enter</b>.",
+  acppNote: "Two example trials. The app scores rule compliance and compares your route with the shortest legal route.",
+  acppHud: "Green → red → blue → red … → other green. Confirmed: {k} of {n}.",
+  hudDesk: "Walk back to the start disk or press Enter to finish.",
+  rStartGreen: "Started on a green square", rThenRed: "Went next to a red square", rAlternate: "Alternated red and blue",
+  rAllOnce: "Visited every coloured square once", rEndOtherGreen: "Finished on the other green square",
+  yourRouteConf: "Your route (confirmed squares)", yourRoute: "Your route", shortest: "Shortest legal route",
+  optimality: "Sequence optimality", naRules: "n/a (rules not met)", na: "n/a", walked: "Distance actually walked", time: "Time",
+  acppOptNote: "Sequence optimality compares the order you chose with the shortest order that follows all the rules. In the study, locomotor directness (how efficiently you walk between squares) is scored separately from the headset trajectory.",
+  brppP1: "<b>Phase 1 · Learn.</b> Seven squares light up in <b style=\"color:var(--green)\">green</b>, one after the other. Then walk the same route, confirming each square with <b>Space</b>.",
+  brppP2: "<b>Phase 2 · Blocked route.</b> The route is no longer shown. Some of its squares are <b style=\"color:var(--red)\">blocked</b>. Rebuild the seven-square route: keep every other square in its original position, replace each blocked one with a free square, and keep the route as short as possible.",
+  brppP3: "Standing on a square gives it a yellow outline; it turns green when you confirm it and disappears when you walk away, so no trace of your route stays on the floor. Finish each attempt by walking back to the start disk or pressing <b>Enter</b>.",
+  brppNote: "Two example blocked trials. In the study, participants must reproduce the route correctly three times in a row before the blocked trials; here once is enough.",
+  learning: "learning", watchRoute: "Watch the route…",
+  brppHudLearn: "Walk the route you just saw. Confirmed: {k} of 7.",
+  blockedTrial: "{task} · blocked trial {n} of {N}",
+  brppHudBlocked: "Rebuild the 7-square route around the blocked squares. Confirmed: {k} of 7.",
+  learned: "Route learned ✓", notQuite: "Not quite",
+  learnedMsg: "You reproduced the seven-square route correctly. Now the blocked trials begin: the route will not be shown again.",
+  notQuiteMsg: "The route was not reproduced exactly. Watch it again and try once more.",
+  startBlocked: "Start blocked trials", showAgain: "Show the route again",
+  blockedResult: "{task} · blocked trial {n} result",
+  rSeven: "Seven positions in the route", rAvoid: "No blocked square used", rKept: "Unblocked squares kept in place",
+  rReplaced: "Blocked positions replaced with new squares", memErrors: "Sequence-memory errors",
+  walctP1: "Squares will light up <b style=\"color:var(--green)\">green</b> one after the other. When you see <b>GO</b>, walk to the same squares <b>in the same order</b>, confirming each with <b>Space</b>, then walk back to the start disk or press <b>Enter</b>.",
+  walctP2: "Standing on a square gives it a yellow outline; it turns green when you confirm it and disappears when you walk away.",
+  walctNote: "Two example sequences, of 3 and 4 squares. In the full test, sequences start at 2 squares and get longer after a correct trial, until two errors at the same length; the score is the longest sequence reproduced (span).",
+  walctHudTitle: "{task} · example {n} of {N} · {k} squares", watchSeq: "Watch the sequence…",
+  walctHud: "Reproduce the sequence by walking. Confirmed: {k} of {n}.",
+  walctResult: "{task} · result", exampleRow: "Example {n} · {k} squares", longest: "Longest sequence reproduced",
+  walctNote2: "In the full test, sequences keep getting longer until two errors at the same length. In the study, span in the AR version is compared with the standard Walking Corsi Test, where an examiner shows the sequence by walking it."
+},
+it: {
+  keys: "W/S o ↑/↓ cammina · A/D passo laterale · ←/→ o mouse per girarti (clicca nella stanza per guardarti intorno) · <b>Spazio</b> conferma il quadrato · <b>Invio</b> termina la prova · <b>Esc</b> menu",
+  confirmBtn: "Conferma", menuBtn: "Menu", finishBtn: "Termina prova",
+  title: "Task di navigazione spaziale in realtà aumentata",
+  sub: "Demo web interattiva · Sofia Pepe, Sapienza Università di Roma",
+  intro: "In laboratorio questi task si svolgono con un visore PICO 4 Enterprise in realtà aumentata see-through: i partecipanti vedono la stanza reale, raggiungono a piedi i quadrati virtuali che compaiono sul pavimento e confermano ciascuno con il controller. Qui puoi provarne una versione da computer: muoviti nella stanza virtuale e prova due esempi per ogni task.",
+  acppName: "ACPP · Pianificazione del percorso a colori alternati", acppDesc: "Pianifica un percorso tra quadrati colorati rispettando una regola di alternanza dei colori. Non c'è nulla da memorizzare.",
+  brppName: "BRPP · Pianificazione con percorso bloccato", brppDesc: "Memorizza un percorso di sette quadrati, poi ricostruiscilo quando alcuni quadrati vengono bloccati.",
+  walctName: "WalCT-AR · Walking Corsi Test", walctDesc: "Osserva i quadrati che si illuminano e ripeti la sequenza camminando.",
+  controls: "Comandi: W/S o ↑/↓ per camminare, A/D per spostarti di lato, ←/→ o il mouse per girarti (clicca nella stanza per attivare il mouse), Spazio per confermare il quadrato su cui ti trovi, Invio per terminare la prova, Esc per tornare a questo menu. Da telefono usa i pulsanti sullo schermo. Le disposizioni dei quadrati e le prove di questa demo sono solo esempi e non coincidono con quelle usate nella ricerca. Non viene raccolto nessun dato.",
+  credits: "Task ideati da Sofia Pepe presso lo Spatial Cognition Lab della Sapienza Università di Roma (supervisione: Prof.ssa Laura Piccardi).",
+  about: "Scopri il progetto",
+  start: "Inizia", back: "Torna al menu", next: "Prova successiva",
+  green: "verde", red: "rosso", blue: "blu",
+  trial: "{task} · prova {n} di {N}", result: "{task} · risultato della prova {n}",
+  acppRules: "<li>Parti da uno dei due quadrati <b>verdi</b>.</li><li>Il quadrato successivo deve essere <b>rosso</b>; da lì in poi <b>alterna rosso e blu</b>.</li><li>Passa su <b>tutti i quadrati colorati, una sola volta ciascuno</b>, e concludi sull'<b>altro quadrato verde</b>.</li><li>Cerca di fare il <b>percorso più breve</b> possibile.</li>",
+  acppHow: "Raggiungi un quadrato (si evidenzia con un bordo giallo) e premi <b>Spazio</b> per confermarlo: i quadrati confermati restano segnati con una X. Quando hai finito, torna sul disco blu di partenza o premi <b>Invio</b>.",
+  acppNote: "Due prove di esempio. Alla fine vedrai se hai rispettato le regole e quanto il tuo percorso si avvicina al percorso valido più breve.",
+  acppHud: "Verde → rosso → blu → rosso … → altro verde. Confermati: {k} su {n}.",
+  hudDesk: "Per terminare torna sul disco di partenza o premi Invio.",
+  rStartGreen: "Partenza da un quadrato verde", rThenRed: "Secondo quadrato rosso", rAlternate: "Alternanza tra rosso e blu",
+  rAllOnce: "Tutti i quadrati colorati visitati una volta", rEndOtherGreen: "Arrivo sull'altro quadrato verde",
+  yourRouteConf: "Il tuo percorso (quadrati confermati)", yourRoute: "Il tuo percorso", shortest: "Percorso valido più breve",
+  optimality: "Ottimalità della sequenza", naRules: "n.d. (regole non rispettate)", na: "n.d.", walked: "Distanza effettivamente percorsa", time: "Tempo",
+  acppOptNote: "L'ottimalità della sequenza confronta l'ordine che hai scelto con l'ordine più breve tra quelli che rispettano tutte le regole. Nello studio, l'efficienza del cammino tra un quadrato e l'altro viene misurata a parte, a partire dalla traiettoria registrata dal visore.",
+  brppP1: "<b>Fase 1 · Apprendimento.</b> Sette quadrati si illuminano di <b style=\"color:var(--green)\">verde</b>, uno dopo l'altro. Poi ripeti lo stesso percorso, confermando ogni quadrato con <b>Spazio</b>.",
+  brppP2: "<b>Fase 2 · Percorso bloccato.</b> Il percorso non viene più mostrato e alcuni dei suoi quadrati sono <b style=\"color:var(--red)\">bloccati</b>. Ricostruisci il percorso di sette quadrati: gli altri quadrati restano nella stessa posizione della sequenza, ogni quadrato bloccato va sostituito con uno libero e il percorso deve restare il più breve possibile.",
+  brppP3: "Il quadrato su cui ti trovi si evidenzia con un bordo giallo, che diventa verde quando lo confermi e scompare quando ti allontani: sul pavimento non resta traccia del percorso fatto. Per concludere ogni tentativo torna sul disco di partenza o premi <b>Invio</b>.",
+  brppNote: "Due prove di esempio con quadrati bloccati. Nello studio, prima delle prove con blocchi, il percorso va riprodotto correttamente tre volte di seguito; qui ne basta una.",
+  learning: "apprendimento", watchRoute: "Osserva il percorso…",
+  brppHudLearn: "Ripeti il percorso che hai appena visto. Confermati: {k} su 7.",
+  blockedTrial: "{task} · prova con blocchi {n} di {N}",
+  brppHudBlocked: "Ricostruisci il percorso di 7 quadrati aggirando quelli bloccati. Confermati: {k} su 7.",
+  learned: "Percorso appreso ✓", notQuite: "Non ancora",
+  learnedMsg: "Hai riprodotto correttamente il percorso di sette quadrati. Ora iniziano le prove con blocchi: il percorso non verrà più mostrato.",
+  notQuiteMsg: "Il percorso non è stato riprodotto esattamente. Guardalo di nuovo e riprova.",
+  startBlocked: "Inizia le prove con blocchi", showAgain: "Rivedi il percorso",
+  blockedResult: "{task} · risultato della prova con blocchi {n}",
+  rSeven: "Sette posizioni nel percorso", rAvoid: "Nessun quadrato bloccato utilizzato", rKept: "Quadrati non bloccati lasciati al loro posto",
+  rReplaced: "Quadrati bloccati sostituiti con quadrati nuovi", memErrors: "Errori di memoria della sequenza",
+  walctP1: "Alcuni quadrati si illumineranno di <b style=\"color:var(--green)\">verde</b>, uno dopo l'altro. Quando compare <b>GO</b>, raggiungi gli stessi quadrati <b>nello stesso ordine</b>, confermando ognuno con <b>Spazio</b>, poi torna sul disco di partenza o premi <b>Invio</b>.",
+  walctP2: "Il quadrato su cui ti trovi si evidenzia con un bordo giallo, che diventa verde quando lo confermi e scompare quando ti allontani.",
+  walctNote: "Due sequenze di esempio, di 3 e 4 quadrati. Nel test completo si parte da sequenze di 2 quadrati, che si allungano dopo ogni risposta corretta finché non si commettono due errori sulla stessa lunghezza; il punteggio (span) è la sequenza più lunga riprodotta correttamente.",
+  walctHudTitle: "{task} · esempio {n} di {N} · {k} quadrati", watchSeq: "Osserva la sequenza…",
+  walctHud: "Ripeti la sequenza camminando. Confermati: {k} su {n}.",
+  walctResult: "{task} · risultato", exampleRow: "Esempio {n} · {k} quadrati", longest: "Sequenza più lunga riprodotta",
+  walctNote2: "Nel test completo le sequenze continuano ad allungarsi finché non si commettono due errori sulla stessa lunghezza. Nello studio, lo span ottenuto nella versione AR viene confrontato con quello del Walking Corsi Test classico, in cui è l'esaminatore a mostrare la sequenza camminando."
+},
+es: {
+  keys: "W/S o ↑/↓ caminar · A/D paso lateral · ←/→ o ratón girar (haz clic en la sala para mirar alrededor) · <b>Espacio</b> confirmar cuadrado · <b>Intro</b> terminar ensayo · <b>Esc</b> menú",
+  confirmBtn: "Confirmar cuadrado", menuBtn: "Menú", finishBtn: "Terminar ensayo",
+  title: "Tareas de navegación espacial en RA",
+  sub: "Demo web interactiva · Sofia Pepe, Universidad Sapienza de Roma",
+  intro: "En el laboratorio, estas tareas se realizan con un visor PICO 4 Enterprise en realidad aumentada see-through: los participantes caminan realmente hasta cuadrados virtuales en el suelo de una sala real y confirman cada uno con un mando. Aquí puedes probar una versión de pantalla: muévete por la sala virtual y prueba dos ensayos de ejemplo de cada tarea.",
+  acppName: "ACPP · Planificación de rutas con colores alternos", acppDesc: "Planifica una ruta entre cuadrados de colores siguiendo reglas de alternancia. Sin carga de memoria.",
+  brppName: "BRPP · Planificación de rutas bloqueadas", brppDesc: "Aprende una ruta de siete cuadrados y luego reconstrúyela cuando algunos cuadrados estén bloqueados.",
+  walctName: "WalCT-AR · Walking Corsi Test", walctDesc: "Observa cómo se iluminan los cuadrados y reproduce la secuencia caminando.",
+  controls: "Controles: W/S o ↑/↓ para caminar, A/D para moverte de lado, ←/→ o el ratón para girar (haz clic en la sala para usar el ratón), Espacio para confirmar el cuadrado en el que estás, Intro para terminar un ensayo, Esc para volver a este menú. En el móvil, usa los botones de la pantalla. Las disposiciones y los ensayos de esta demo son ilustrativos y distintos de los de la investigación. No se recoge ningún dato.",
+  credits: "Tareas diseñadas por Sofia Pepe en el Spatial Cognition Lab, Universidad Sapienza de Roma (supervisora: Prof.ª Laura Piccardi).",
+  about: "Sobre el proyecto",
+  start: "Empezar", back: "Volver al menú", next: "Siguiente ensayo",
+  green: "verde", red: "rojo", blue: "azul",
+  trial: "{task} · ensayo {n} de {N}", result: "{task} · resultado del ensayo {n}",
+  acppRules: "<li>Empieza en uno de los dos cuadrados <b>verdes</b>.</li><li>Ve después a un cuadrado <b>rojo</b> y luego <b>alterna rojo y azul</b>.</li><li>Visita <b>cada cuadrado de color una sola vez</b> y termina en el <b>otro cuadrado verde</b>.</li><li>Haz la <b>ruta más corta</b> que puedas.</li>",
+  acppHow: "Camina sobre un cuadrado (aparece un contorno amarillo) y pulsa <b>Espacio</b> para confirmarlo: una X marca los cuadrados confirmados. Cuando termines, vuelve al disco azul de salida o pulsa <b>Intro</b>.",
+  acppNote: "Dos ensayos de ejemplo. La app evalúa el cumplimiento de las reglas y compara tu ruta con la ruta válida más corta.",
+  acppHud: "Verde → rojo → azul → rojo … → otro verde. Confirmados: {k} de {n}.",
+  hudDesk: "Vuelve al disco de salida o pulsa Intro para terminar.",
+  rStartGreen: "Inicio en un cuadrado verde", rThenRed: "Segundo cuadrado rojo", rAlternate: "Alternancia rojo-azul",
+  rAllOnce: "Cada cuadrado de color visitado una vez", rEndOtherGreen: "Final en el otro cuadrado verde",
+  yourRouteConf: "Tu ruta (cuadrados confirmados)", yourRoute: "Tu ruta", shortest: "Ruta válida más corta",
+  optimality: "Optimalidad de la secuencia", naRules: "n/d (reglas no cumplidas)", na: "n/d", walked: "Distancia realmente recorrida", time: "Tiempo",
+  acppOptNote: "La optimalidad de la secuencia compara el orden que elegiste con el orden más corto que cumple todas las reglas. En el estudio, la eficiencia de la marcha (lo directamente que te desplazas entre cuadrados) se calcula por separado a partir de la trayectoria del visor.",
+  brppP1: "<b>Fase 1 · Aprendizaje.</b> Siete cuadrados se iluminan en <b style=\"color:var(--green)\">verde</b>, uno tras otro. Después recorre la misma ruta, confirmando cada cuadrado con <b>Espacio</b>.",
+  brppP2: "<b>Fase 2 · Ruta bloqueada.</b> La ruta ya no se muestra. Algunos de sus cuadrados están <b style=\"color:var(--red)\">bloqueados</b>. Reconstruye la ruta de siete cuadrados: mantén cada uno de los demás cuadrados en su posición original, sustituye cada cuadrado bloqueado por uno libre y haz la ruta lo más corta posible.",
+  brppP3: "Al pisar un cuadrado aparece un contorno amarillo: se vuelve verde al confirmarlo y desaparece al alejarte, así que en el suelo no queda rastro de tu ruta. Termina cada intento volviendo al disco de salida o pulsando <b>Intro</b>.",
+  brppNote: "Dos ensayos bloqueados de ejemplo. En el estudio, los participantes deben reproducir la ruta correctamente tres veces seguidas antes de los ensayos bloqueados; aquí basta con una.",
+  learning: "aprendizaje", watchRoute: "Observa la ruta…",
+  brppHudLearn: "Recorre la ruta que acabas de ver. Confirmados: {k} de 7.",
+  blockedTrial: "{task} · ensayo bloqueado {n} de {N}",
+  brppHudBlocked: "Reconstruye la ruta de 7 cuadrados evitando los bloqueados. Confirmados: {k} de 7.",
+  learned: "Ruta aprendida ✓", notQuite: "Casi",
+  learnedMsg: "Has reproducido correctamente la ruta de siete cuadrados. Ahora empiezan los ensayos bloqueados: la ruta no se volverá a mostrar.",
+  notQuiteMsg: "La ruta no se ha reproducido exactamente. Obsérvala otra vez e inténtalo de nuevo.",
+  startBlocked: "Empezar los ensayos bloqueados", showAgain: "Mostrar la ruta otra vez",
+  blockedResult: "{task} · resultado del ensayo bloqueado {n}",
+  rSeven: "Siete posiciones en la ruta", rAvoid: "Ningún cuadrado bloqueado usado", rKept: "Cuadrados no bloqueados en su sitio",
+  rReplaced: "Posiciones bloqueadas sustituidas por cuadrados nuevos", memErrors: "Errores de memoria de la secuencia",
+  walctP1: "Los cuadrados se iluminarán en <b style=\"color:var(--green)\">verde</b> uno tras otro. Cuando veas <b>GO</b>, camina hasta los mismos cuadrados <b>en el mismo orden</b>, confirmando cada uno con <b>Espacio</b>, y después vuelve al disco de salida o pulsa <b>Intro</b>.",
+  walctP2: "Al pisar un cuadrado aparece un contorno amarillo: se vuelve verde al confirmarlo y desaparece al alejarte.",
+  walctNote: "Dos secuencias de ejemplo, de 3 y 4 cuadrados. En el test completo, las secuencias empiezan con 2 cuadrados y se alargan tras cada ensayo correcto, hasta dos errores en la misma longitud; la puntuación es la secuencia más larga reproducida (span).",
+  walctHudTitle: "{task} · ejemplo {n} de {N} · {k} cuadrados", watchSeq: "Observa la secuencia…",
+  walctHud: "Reproduce la secuencia caminando. Confirmados: {k} de {n}.",
+  walctResult: "{task} · resultado", exampleRow: "Ejemplo {n} · {k} cuadrados", longest: "Secuencia más larga reproducida",
+  walctNote2: "En el test completo, las secuencias siguen alargándose hasta dos errores en la misma longitud. En el estudio, el span en la versión de RA se compara con el Walking Corsi Test estándar, en el que un examinador muestra la secuencia recorriéndola."
+},
+de: {
+  keys: "W/S oder ↑/↓ gehen · A/D Seitschritt · ←/→ oder Maus drehen (in den Raum klicken, um sich umzusehen) · <b>Leertaste</b> Quadrat bestätigen · <b>Enter</b> Durchgang beenden · <b>Esc</b> Menü",
+  confirmBtn: "Bestätigen", menuBtn: "Menü", finishBtn: "Beenden",
+  title: "Räumliche Navigationsaufgaben in AR",
+  sub: "Interaktive Web-Demo · Sofia Pepe, Sapienza Universität Rom",
+  intro: "Im Labor werden diese Aufgaben mit einem PICO 4 Enterprise Headset in See-through-Augmented-Reality durchgeführt: Die Teilnehmenden gehen tatsächlich zu virtuellen Quadraten auf dem Boden eines realen Raums und bestätigen jedes mit einem Controller. Hier kannst du eine Bildschirmversion ausprobieren: Bewege dich durch den virtuellen Raum und probiere zwei Beispieldurchgänge jeder Aufgabe aus.",
+  acppName: "ACPP · Wegplanung mit wechselnden Farben", acppDesc: "Plane einen Weg über farbige Quadrate nach Wechselregeln. Keine Gedächtnisbelastung.",
+  brppName: "BRPP · Wegplanung mit blockierter Route", brppDesc: "Lerne eine Route aus sieben Quadraten und baue sie neu auf, wenn einige Quadrate blockiert sind.",
+  walctName: "WalCT-AR · Walking Corsi Test", walctDesc: "Beobachte, wie Quadrate aufleuchten, und gehe die Sequenz nach.",
+  controls: "Steuerung: W/S oder ↑/↓ zum Gehen, A/D für Seitschritte, ←/→ oder die Maus zum Drehen (in den Raum klicken, um die Maus zu nutzen), Leertaste zum Bestätigen des Quadrats, auf dem du stehst, Enter zum Beenden eines Durchgangs, Esc für dieses Menü. Auf dem Smartphone nutzt du die Schaltflächen auf dem Bildschirm. Anordnungen und Durchgänge in dieser Demo dienen nur zur Veranschaulichung und unterscheiden sich von den Forschungsversionen. Es werden keine Daten erhoben.",
+  credits: "Aufgaben entwickelt von Sofia Pepe im Spatial Cognition Lab, Sapienza Universität Rom (Betreuerin: Prof. Laura Piccardi).",
+  about: "Über das Projekt",
+  start: "Starten", back: "Zurück zum Menü", next: "Nächster Durchgang",
+  green: "grün", red: "rot", blue: "blau",
+  trial: "{task} · Durchgang {n} von {N}", result: "{task} · Ergebnis Durchgang {n}",
+  acppRules: "<li>Beginne auf einem der beiden <b>grünen</b> Quadrate.</li><li>Gehe dann zu einem <b>roten</b> Quadrat und <b>wechsle danach zwischen Rot und Blau</b>.</li><li>Besuche <b>jedes farbige Quadrat genau einmal</b> und ende auf dem <b>anderen grünen</b> Quadrat.</li><li>Wähle den <b>kürzesten Weg</b>, den du findest.</li>",
+  acppHow: "Geh auf ein Quadrat (es bekommt einen gelben Rand) und drücke die <b>Leertaste</b>, um es zu bestätigen: Ein X markiert die bestätigten Quadrate. Wenn du fertig bist, geh zurück zur blauen Startscheibe oder drücke <b>Enter</b>.",
+  acppNote: "Zwei Beispieldurchgänge. Die App bewertet die Einhaltung der Regeln und vergleicht deinen Weg mit dem kürzesten regelkonformen Weg.",
+  acppHud: "Grün → Rot → Blau → Rot … → anderes Grün. Bestätigt: {k} von {n}.",
+  hudDesk: "Geh zurück zur Startscheibe oder drücke Enter, um zu beenden.",
+  rStartGreen: "Start auf einem grünen Quadrat", rThenRed: "Danach ein rotes Quadrat", rAlternate: "Rot und Blau abgewechselt",
+  rAllOnce: "Jedes farbige Quadrat einmal besucht", rEndOtherGreen: "Ende auf dem anderen grünen Quadrat",
+  yourRouteConf: "Dein Weg (bestätigte Quadrate)", yourRoute: "Dein Weg", shortest: "Kürzester regelkonformer Weg",
+  optimality: "Optimalität der Reihenfolge", naRules: "k. A. (Regeln nicht erfüllt)", na: "k. A.", walked: "Tatsächlich zurückgelegte Strecke", time: "Zeit",
+  acppOptNote: "Die Optimalität der Reihenfolge vergleicht die von dir gewählte Reihenfolge mit der kürzesten Reihenfolge, die alle Regeln erfüllt. In der Studie wird die Direktheit des Gehens (wie effizient du dich zwischen den Quadraten bewegst) separat aus der Headset-Trajektorie berechnet.",
+  brppP1: "<b>Phase 1 · Lernen.</b> Sieben Quadrate leuchten nacheinander <b style=\"color:var(--green)\">grün</b> auf. Gehe danach dieselbe Route ab und bestätige jedes Quadrat mit der <b>Leertaste</b>.",
+  brppP2: "<b>Phase 2 · Blockierte Route.</b> Die Route wird nicht mehr angezeigt. Einige ihrer Quadrate sind <b style=\"color:var(--red)\">blockiert</b>. Baue die Route aus sieben Quadraten neu auf: Lass alle übrigen Quadrate an ihrer ursprünglichen Position, ersetze jedes blockierte Quadrat durch ein freies und halte die Route so kurz wie möglich.",
+  brppP3: "Wenn du auf einem Quadrat stehst, bekommt es einen gelben Rand; er wird grün, wenn du es bestätigst, und verschwindet, wenn du weitergehst, sodass keine Spur deiner Route auf dem Boden bleibt. Beende jeden Versuch, indem du zur Startscheibe zurückgehst oder <b>Enter</b> drückst.",
+  brppNote: "Zwei blockierte Beispieldurchgänge. In der Studie müssen die Teilnehmenden die Route vor den blockierten Durchgängen dreimal hintereinander korrekt wiedergeben; hier genügt einmal.",
+  learning: "Lernphase", watchRoute: "Beobachte die Route…",
+  brppHudLearn: "Gehe die Route ab, die du gerade gesehen hast. Bestätigt: {k} von 7.",
+  blockedTrial: "{task} · blockierter Durchgang {n} von {N}",
+  brppHudBlocked: "Baue die Route aus 7 Quadraten um die blockierten herum neu auf. Bestätigt: {k} von 7.",
+  learned: "Route gelernt ✓", notQuite: "Nicht ganz",
+  learnedMsg: "Du hast die Route aus sieben Quadraten korrekt wiedergegeben. Jetzt beginnen die blockierten Durchgänge: Die Route wird nicht mehr angezeigt.",
+  notQuiteMsg: "Die Route wurde nicht genau wiedergegeben. Sieh sie dir noch einmal an und versuche es erneut.",
+  startBlocked: "Blockierte Durchgänge starten", showAgain: "Route erneut zeigen",
+  blockedResult: "{task} · Ergebnis blockierter Durchgang {n}",
+  rSeven: "Sieben Positionen in der Route", rAvoid: "Kein blockiertes Quadrat benutzt", rKept: "Nicht blockierte Quadrate an ihrem Platz",
+  rReplaced: "Blockierte Positionen durch neue Quadrate ersetzt", memErrors: "Fehler im Sequenzgedächtnis",
+  walctP1: "Quadrate leuchten nacheinander <b style=\"color:var(--green)\">grün</b> auf. Wenn du <b>GO</b> siehst, gehe <b>in derselben Reihenfolge</b> zu denselben Quadraten, bestätige jedes mit der <b>Leertaste</b> und gehe dann zur Startscheibe zurück oder drücke <b>Enter</b>.",
+  walctP2: "Wenn du auf einem Quadrat stehst, bekommt es einen gelben Rand; er wird grün, wenn du es bestätigst, und verschwindet, wenn du weitergehst.",
+  walctNote: "Zwei Beispielsequenzen mit 3 und 4 Quadraten. Im vollständigen Test beginnen die Sequenzen mit 2 Quadraten und werden nach jedem richtigen Durchgang länger, bis zwei Fehler bei derselben Länge auftreten; der Wert ist die längste korrekt wiedergegebene Sequenz (Spanne).",
+  walctHudTitle: "{task} · Beispiel {n} von {N} · {k} Quadrate", watchSeq: "Beobachte die Sequenz…",
+  walctHud: "Gehe die Sequenz nach. Bestätigt: {k} von {n}.",
+  walctResult: "{task} · Ergebnis", exampleRow: "Beispiel {n} · {k} Quadrate", longest: "Längste wiedergegebene Sequenz",
+  walctNote2: "Im vollständigen Test werden die Sequenzen so lange länger, bis zwei Fehler bei derselben Länge auftreten. In der Studie wird die Spanne in der AR-Version mit dem Standard-Walking-Corsi-Test verglichen, bei dem eine Versuchsleitung die Sequenz vorgeht."
+}
+};
+const LANGS = { en: "English", it: "Italiano", es: "Español", de: "Deutsch" };
+let LANG = (() => {
+  try {
+    const q = new URLSearchParams(location.search).get("lang"); if (q && LANGS[q]) return q;
+    const s = localStorage.getItem("navar_lang"); if (s && LANGS[s]) return s;
+  } catch (e) {}
+  const n = (navigator.language || "en").slice(0, 2).toLowerCase();
+  return LANGS[n] ? n : "en";
+})();
+function tr(k, v = {}) {
+  const s = (I18N[LANG] && I18N[LANG][k] != null) ? I18N[LANG][k] : I18N.en[k];
+  return String(s).replace(/\{(\w+)\}/g, (_, x) => (v[x] != null ? v[x] : ""));
+}
+function applyStaticTexts() {
+  document.documentElement.lang = LANG;
+  $("keys").innerHTML = tr("keys");
+  $("tConfirm").textContent = tr("confirmBtn"); $("tMenu").textContent = tr("menuBtn"); $("tFinish").textContent = tr("finishBtn");
+}
+function setLang(l) {
+  if (!LANGS[l]) return; LANG = l;
+  try { localStorage.setItem("navar_lang", l); } catch (e) {}
+  applyStaticTexts(); menu();
+}
+
 // ---------- State machine ----------
 const state = { mode: "menu", task: null, layout: LAYOUT18, picks: [], canPick: false, hovered: null, t0: 0, sub: {} };
-function setHud(task, msg) { $("hudTask").textContent = task || ""; $("hudMsg").innerHTML = msg || ""; }
+function setHud(task, msg) { $("hudTask").textContent = task || ""; $("hudMsg").innerHTML = msg || ""; $("hud").style.display = (task || msg) ? "" : "none"; }
 function banner(text, ms = 900) {
   const b = $("banner"); b.textContent = text; b.style.display = "block";
   clearTimeout(banner._t); banner._t = setTimeout(() => (b.style.display = "none"), ms);
@@ -386,16 +608,18 @@ function menu() {
   state.mode = "menu"; state.task = null; setHud("", "");
   useLayout(LAYOUT18); clearSquares(); resetPlayer();
   showCard(`
-    <h1>AR walking navigation tasks</h1>
-    <div class="sub">Interactive web demo · Sofia Pepe, Sapienza University of Rome</div>
-    <p>In the lab, these tasks run on a PICO 4 Enterprise headset in see-through augmented reality: participants physically walk to virtual squares on the floor of a real room and confirm each one with a controller. Here you can try a desktop version: walk around the virtual room and try two example trials of each task.</p>
+    <div class="langs">${Object.entries(LANGS).map(([k, n]) => `<button data-lang="${k}" class="${k === LANG ? "on" : ""}">${n}</button>`).join("")}</div>
+    <h1>${tr("title")}</h1>
+    <div class="sub">${tr("sub")}</div>
+    <p>${tr("intro")}</p>
     <div class="tasks">
-      <button class="taskbtn" data-task="acpp"><b>ACPP · Alternating-Color Path-Planning</b><span>Plan a route through coloured squares following alternation rules. No memory load.</span></button>
-      <button class="taskbtn" data-task="brpp"><b>BRPP · Blocked-Route Path-Planning</b><span>Learn a seven-square route, then rebuild it when some squares are blocked.</span></button>
-      <button class="taskbtn" data-task="walct"><b>WalCT-AR · Walking Corsi Test</b><span>Watch squares light up and reproduce the sequence by walking.</span></button>
+      <button class="taskbtn" data-task="acpp"><b>${tr("acppName")}</b><span>${tr("acppDesc")}</span></button>
+      <button class="taskbtn" data-task="brpp"><b>${tr("brppName")}</b><span>${tr("brppDesc")}</span></button>
+      <button class="taskbtn" data-task="walct"><b>${tr("walctName")}</b><span>${tr("walctDesc")}</span></button>
     </div>
-    <p class="small">Controls: W/S or ↑/↓ to walk, A/D to step sideways, ←/→ or the mouse to turn (click the room to capture the mouse), Space to confirm the square you are standing on, Enter to finish a trial, Esc for this menu. On a phone, use the on-screen buttons. Layouts and trials in this demo are illustrative and differ from the research versions. No data are collected.</p>
-    <p class="small">Tasks designed by Sofia Pepe at the Spatial Cognition Lab, Sapienza University of Rome (supervisor: Prof. Laura Piccardi). Web demo built with AI-assisted development. <a href="https://github.com/SofiaPepe/NAV-AR_demo" target="_blank" rel="noopener">About the project</a></p>`);
+    <p class="small">${tr("controls")}</p>
+    <p class="small">${tr("credits")} <a href="https://github.com/SofiaPepe/NAV-AR_demo" target="_blank" rel="noopener">${tr("about")}</a></p>`);
+  document.querySelectorAll(".langs button").forEach((b) => b.onclick = () => setLang(b.dataset.lang));
   document.querySelectorAll(".taskbtn").forEach((b) => b.onclick = () => startTask(b.dataset.task));
 }
 function useLayout(layout) { state.layout = layout; buildSquares(layout); }
@@ -452,17 +676,12 @@ function startTask(task) {
 function acppIntro() {
   useLayout(LAYOUT18);
   showCard(`
-    <h2>ACPP · Alternating-Color Path-Planning</h2>
-    <div class="legend"><span><i style="background:var(--green)"></i>green</span><span><i style="background:var(--red)"></i>red</span><span><i style="background:var(--blue)"></i>blue</span></div>
-    <ul>
-      <li>Start on one of the two <b>green</b> squares.</li>
-      <li>Go next to a <b>red</b> square, then <b>alternate red and blue</b>.</li>
-      <li>Visit <b>every coloured square once</b> and finish on the <b>other green</b> square.</li>
-      <li>Take the <b>shortest route</b> you can.</li>
-    </ul>
-    <p>Walk onto a square (it gets a yellow outline) and press <b>Space</b> to confirm it: an X marks the squares you have confirmed. When you are done, walk back to the blue start disk or press <b>Enter</b>.</p>
-    <p class="small">Two example trials. The app scores rule compliance and compares your route with the shortest legal route.</p>
-    <button class="btn" id="go">Start</button><button class="btn secondary" id="back">Back to menu</button>`);
+    <h2>${tr("acppName")}</h2>
+    <div class="legend"><span><i style="background:var(--green)"></i>${tr("green")}</span><span><i style="background:var(--red)"></i>${tr("red")}</span><span><i style="background:var(--blue)"></i>${tr("blue")}</span></div>
+    <ul>${tr("acppRules")}</ul>
+    <p>${tr("acppHow")}</p>
+    <p class="small">${tr("acppNote")}</p>
+    <button class="btn" id="go">${tr("start")}</button><button class="btn secondary" id="back">${tr("back")}</button>`);
   $("go").onclick = () => { hideCard(); acppTrial(); };
   $("back").onclick = menu;
 }
@@ -477,8 +696,8 @@ function acppTrial() {
 function acppHud() {
   const t = ACPP_TRIALS[state.sub.trial];
   const n = t.green.length + t.red.length + t.blue.length;
-  setHud(`ACPP · trial ${state.sub.trial + 1} of ${ACPP_TRIALS.length}`,
-    `Green → red → blue → red … → other green. Confirmed: ${state.picks.length} of ${n}.<span class="desk"><br>Walk back to the start disk or press Enter to finish.</span>`);
+  setHud(tr("trial", { task: "ACPP", n: state.sub.trial + 1, N: ACPP_TRIALS.length }),
+    tr("acppHud", { k: state.picks.length, n }) + `<span class="desk"><br>${tr("hudDesk")}</span>`);
 }
 function acppEnd(rt) {
   const t = ACPP_TRIALS[state.sub.trial];
@@ -486,17 +705,17 @@ function acppEnd(rt) {
   state.sub.results.push(r);
   const last = state.sub.trial === ACPP_TRIALS.length - 1;
   showCard(`
-    <h2>ACPP · trial ${state.sub.trial + 1} result</h2>
+    <h2>${tr("result", { task: "ACPP", n: state.sub.trial + 1 })}</h2>
     <table class="res">
-      ${rulesTable(r.rules, { startGreen: "Started on a green square", thenRed: "Went next to a red square", alternate: "Alternated red and blue", allOnce: "Visited every coloured square once", endOtherGreen: "Finished on the other green square" })}
-      <tr><td>Your route (confirmed squares)</td><td>${fmt(r.yours)} m</td></tr>
-      <tr><td>Shortest legal route</td><td>${fmt(r.optimal)} m</td></tr>
-      <tr><td>Sequence optimality</td><td>${r.optimality === null ? "n/a (rules not met)" : pct(r.optimality)}</td></tr>
-      <tr><td>Distance actually walked</td><td>${fmt(player.walked)} m</td></tr>
-      <tr><td>Time</td><td>${fmt(rt, 1)} s</td></tr>
+      ${rulesTable(r.rules, { startGreen: tr("rStartGreen"), thenRed: tr("rThenRed"), alternate: tr("rAlternate"), allOnce: tr("rAllOnce"), endOtherGreen: tr("rEndOtherGreen") })}
+      <tr><td>${tr("yourRouteConf")}</td><td>${fmt(r.yours)} m</td></tr>
+      <tr><td>${tr("shortest")}</td><td>${fmt(r.optimal)} m</td></tr>
+      <tr><td>${tr("optimality")}</td><td>${r.optimality === null ? tr("naRules") : pct(r.optimality)}</td></tr>
+      <tr><td>${tr("walked")}</td><td>${fmt(player.walked)} m</td></tr>
+      <tr><td>${tr("time")}</td><td>${fmt(rt, 1)} s</td></tr>
     </table>
-    <p class="small">Sequence optimality compares the order you chose with the shortest order that follows all the rules. In the study, locomotor directness (how efficiently you walk between squares) is scored separately from the headset trajectory.</p>
-    <button class="btn" id="next">${last ? "Back to menu" : "Next trial"}</button>`);
+    <p class="small">${tr("acppOptNote")}</p>
+    <button class="btn" id="next">${last ? tr("back") : tr("next")}</button>`);
   $("next").onclick = () => { if (last) menu(); else { state.sub.trial++; hideCard(); acppTrial(); } };
 }
 
@@ -504,18 +723,18 @@ function acppEnd(rt) {
 function brppIntro() {
   useLayout(LAYOUT18);
   showCard(`
-    <h2>BRPP · Blocked-Route Path-Planning</h2>
-    <p><b>Phase 1 · Learn.</b> Seven squares light up in <b style="color:var(--green)">green</b>, one after the other. Then walk the same route, confirming each square with <b>Space</b>.</p>
-    <p><b>Phase 2 · Blocked route.</b> The route is no longer shown. Some of its squares are <b style="color:var(--red)">blocked</b>. Rebuild the seven-square route: keep every other square in its original position, replace each blocked one with a free square, and keep the route as short as possible.</p>
-    <p>Standing on a square gives it a yellow outline; it turns green when you confirm it and disappears when you walk away, so no trace of your route stays on the floor. Finish each attempt by walking back to the start disk or pressing <b>Enter</b>.</p>
-    <p class="small">Two example blocked trials. In the study, participants must reproduce the route correctly three times in a row before the blocked trials; here once is enough.</p>
-    <button class="btn" id="go">Start</button><button class="btn secondary" id="back">Back to menu</button>`);
+    <h2>${tr("brppName")}</h2>
+    <p>${tr("brppP1")}</p>
+    <p>${tr("brppP2")}</p>
+    <p>${tr("brppP3")}</p>
+    <p class="small">${tr("brppNote")}</p>
+    <button class="btn" id="go">${tr("start")}</button><button class="btn secondary" id="back">${tr("back")}</button>`);
   $("go").onclick = () => { hideCard(); state.sub.phase = "learn"; brppLearn(); };
   $("back").onclick = menu;
 }
 async function brppShowBase() {
   state.mode = "showing"; state.canPick = false; clearSquares(); resetPlayer();
-  setHud("BRPP · learning", "Watch the route…");
+  setHud("BRPP · " + tr("learning"), tr("watchRoute"));
   await sleep(600);
   for (const id of BRPP_BASE) { setSquareClass(id, "lit"); await sleep(750); setSquareClass(id, null); await sleep(200); }
 }
@@ -525,17 +744,17 @@ async function brppLearn() {
   state.mode = "trial"; beginCollecting(); brppHud();
 }
 function brppHud() {
-  if (state.sub.phase === "learn") setHud("BRPP · learning", `Walk the route you just saw. Confirmed: ${state.picks.length} of 7.`);
-  else setHud(`BRPP · blocked trial ${state.sub.trial + 1} of ${BRPP_TRIALS.length}`, `Rebuild the 7-square route around the blocked squares. Confirmed: ${state.picks.length} of 7.`);
+  if (state.sub.phase === "learn") setHud("BRPP · " + tr("learning"), tr("brppHudLearn", { k: state.picks.length }));
+  else setHud(tr("blockedTrial", { task: "BRPP", n: state.sub.trial + 1, N: BRPP_TRIALS.length }), tr("brppHudBlocked", { k: state.picks.length }));
 }
 function brppEnd(rt) {
   if (state.sub.phase === "learn") {
     const correct = state.picks.length === 7 && state.picks.every((p, i) => p === BRPP_BASE[i]);
     showCard(`
-      <h2>${correct ? "Route learned ✓" : "Not quite"}</h2>
-      <p>${correct ? "You reproduced the seven-square route correctly. Now the blocked trials begin: the route will not be shown again." : "The route was not reproduced exactly. Watch it again and try once more."}</p>
-      <button class="btn" id="next">${correct ? "Start blocked trials" : "Show the route again"}</button>
-      <button class="btn secondary" id="back">Back to menu</button>`);
+      <h2>${correct ? tr("learned") : tr("notQuite")}</h2>
+      <p>${correct ? tr("learnedMsg") : tr("notQuiteMsg")}</p>
+      <button class="btn" id="next">${correct ? tr("startBlocked") : tr("showAgain")}</button>
+      <button class="btn secondary" id="back">${tr("back")}</button>`);
     $("next").onclick = () => { hideCard(); if (correct) { state.sub.phase = "blocked"; state.sub.trial = 0; brppBlocked(); } else brppLearn(); };
     $("back").onclick = menu;
     return;
@@ -544,16 +763,16 @@ function brppEnd(rt) {
   const r = brppScore(BRPP_BASE, t.blocked, state.picks, LAYOUT18);
   const last = state.sub.trial === BRPP_TRIALS.length - 1;
   showCard(`
-    <h2>BRPP · blocked trial ${state.sub.trial + 1} result</h2>
+    <h2>${tr("blockedResult", { task: "BRPP", n: state.sub.trial + 1 })}</h2>
     <table class="res">
-      ${rulesTable(r.rules, { sevenPositions: "Seven positions in the route", avoidBlocked: "No blocked square used", keptPositions: "Unblocked squares kept in place", validReplacements: "Blocked positions replaced with new squares" })}
-      <tr><td>Sequence-memory errors</td><td>${r.memErrors === null ? "n/a" : r.memErrors}</td></tr>
-      <tr><td>Your route</td><td>${fmt(r.yours)} m</td></tr>
-      <tr><td>Shortest legal route</td><td>${fmt(r.optimal)} m</td></tr>
-      <tr><td>Sequence optimality</td><td>${r.optimality === null ? "n/a (rules not met)" : pct(r.optimality)}</td></tr>
-      <tr><td>Time</td><td>${fmt(rt, 1)} s</td></tr>
+      ${rulesTable(r.rules, { sevenPositions: tr("rSeven"), avoidBlocked: tr("rAvoid"), keptPositions: tr("rKept"), validReplacements: tr("rReplaced") })}
+      <tr><td>${tr("memErrors")}</td><td>${r.memErrors === null ? tr("na") : r.memErrors}</td></tr>
+      <tr><td>${tr("yourRoute")}</td><td>${fmt(r.yours)} m</td></tr>
+      <tr><td>${tr("shortest")}</td><td>${fmt(r.optimal)} m</td></tr>
+      <tr><td>${tr("optimality")}</td><td>${r.optimality === null ? tr("naRules") : pct(r.optimality)}</td></tr>
+      <tr><td>${tr("time")}</td><td>${fmt(rt, 1)} s</td></tr>
     </table>
-    <button class="btn" id="next">${last ? "Back to menu" : "Next trial"}</button>`);
+    <button class="btn" id="next">${last ? tr("back") : tr("next")}</button>`);
   $("next").onclick = () => { if (last) menu(); else { state.sub.trial++; hideCard(); brppBlocked(); } };
 }
 function brppBlocked() {
@@ -567,18 +786,18 @@ function brppBlocked() {
 function walctIntro() {
   useLayout(LAYOUT9);
   showCard(`
-    <h2>WalCT-AR · Walking Corsi Test</h2>
-    <p>Squares will light up <b style="color:var(--green)">green</b> one after the other. When you see <b>GO</b>, walk to the same squares <b>in the same order</b>, confirming each with <b>Space</b>, then walk back to the start disk or press <b>Enter</b>.</p>
-    <p>Standing on a square gives it a yellow outline; it turns green when you confirm it and disappears when you walk away.</p>
-    <p class="small">Two example sequences, of 3 and 4 squares. In the full test, sequences start at 2 squares and get longer after a correct trial, until two errors at the same length; the score is the longest sequence reproduced (span).</p>
-    <button class="btn" id="go">Start</button><button class="btn secondary" id="back">Back to menu</button>`);
+    <h2>${tr("walctName")}</h2>
+    <p>${tr("walctP1")}</p>
+    <p>${tr("walctP2")}</p>
+    <p class="small">${tr("walctNote")}</p>
+    <button class="btn" id="go">${tr("start")}</button><button class="btn secondary" id="back">${tr("back")}</button>`);
   $("go").onclick = () => { hideCard(); state.sub = { idx: 0, log: [] }; walctTrial(); };
   $("back").onclick = menu;
 }
 async function walctTrial() {
   const seq = WALCT_DEMO[state.sub.idx];
   state.mode = "showing"; state.canPick = false; clearSquares(); resetPlayer();
-  setHud(`WalCT-AR · example ${state.sub.idx + 1} of ${WALCT_DEMO.length} · ${seq.length} squares`, "Watch the sequence…");
+  setHud(tr("walctHudTitle", { task: "WalCT-AR", n: state.sub.idx + 1, N: WALCT_DEMO.length, k: seq.length }), tr("watchSeq"));
   await sleep(700);
   for (const id of seq) { if (state.task !== "walct") return; setSquareClass(id, "lit"); await sleep(1000); setSquareClass(id, null); await sleep(300); }
   if (state.task !== "walct") return;
@@ -586,8 +805,8 @@ async function walctTrial() {
 }
 function walctHud() {
   const seq = WALCT_DEMO[state.sub.idx];
-  setHud(`WalCT-AR · example ${state.sub.idx + 1} of ${WALCT_DEMO.length} · ${seq.length} squares`,
-    `Reproduce the sequence by walking. Confirmed: ${state.picks.length} of ${seq.length}.`);
+  setHud(tr("walctHudTitle", { task: "WalCT-AR", n: state.sub.idx + 1, N: WALCT_DEMO.length, k: seq.length }),
+    tr("walctHud", { k: state.picks.length, n: seq.length }));
 }
 function walctEnd(rt) {
   const sub = state.sub;
@@ -602,16 +821,16 @@ function walctEnd(rt) {
 }
 function walctResult() {
   const sub = state.sub;
-  const rows = sub.log.map((l, i) => `<tr><td>Example ${i + 1} · ${l.length} squares</td><td class="${l.correct ? "ok" : "no"}">${l.correct ? "✓" : "✗"}</td></tr>`).join("");
+  const rows = sub.log.map((l, i) => `<tr><td>${tr("exampleRow", { n: i + 1, k: l.length })}</td><td class="${l.correct ? "ok" : "no"}">${l.correct ? "✓" : "✗"}</td></tr>`).join("");
   const best = Math.max(0, ...sub.log.filter((l) => l.correct).map((l) => l.length));
   showCard(`
-    <h2>WalCT-AR · result</h2>
+    <h2>${tr("walctResult", { task: "WalCT-AR" })}</h2>
     <table class="res">
       ${rows}
-      <tr><td>Longest sequence reproduced</td><td>${best || "-"}</td></tr>
+      <tr><td>${tr("longest")}</td><td>${best || "-"}</td></tr>
     </table>
-    <p class="small">In the full test, sequences keep getting longer until two errors at the same length. In the study, span in the AR version is compared with the standard Walking Corsi Test, where an examiner shows the sequence by walking it.</p>
-    <button class="btn" id="next">Back to menu</button>`);
+    <p class="small">${tr("walctNote2")}</p>
+    <button class="btn" id="next">${tr("back")}</button>`);
   $("next").onclick = menu;
 }
 
@@ -728,6 +947,7 @@ function drawMap() {
 
 // ---------- Boot ----------
 buildRoom();
+applyStaticTexts();
 menu();
 requestAnimationFrame(tick);
 
